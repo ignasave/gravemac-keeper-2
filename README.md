@@ -92,8 +92,8 @@ Run `steam-patch` again after updating Game Porting Toolkit.
 - The app doesn't launch the game through Steam, so cloud saves sync when you **quit** the game, not when
   you open it. First time: open the game, quit, wait a few seconds and open it again.
 - Steam may show a "Steam Service Error" window. Cancel it.
-- **Confirmed:** login, the game connecting to Steam, cloud saves downloading.
-- **Unconfirmed:** cloud uploads, achievements, Workshop and the pre-order bonus.
+- **Confirmed:** login, the game connecting to Steam, cloud saves downloading and uploading.
+- **Unconfirmed:** achievements, Workshop and the pre-order bonus.
 
 What gets patched is documented in [`patches/`](patches).
 
