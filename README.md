@@ -109,6 +109,9 @@ What gets patched is documented in [`patches/`](patches).
 
 Use a different prefix with `GK2_PREFIX=/path ./gk2.sh …`.
 
+`run` sets the game's resolution and vsync to match your main display on every launch.
+Use `GK2_AUTO_RES=0 ./gk2.sh run` to keep the ones you chose in the game.
+
 ## Troubleshooting
 
 - **`bad CPU type in executable`** after a macOS update: the update removed Rosetta 2.

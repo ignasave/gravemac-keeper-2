@@ -23,6 +23,27 @@ APP="$HOME/Applications/Graveyard Keeper 2.app"
 # Wine is x86_64; macOS updates can remove Rosetta ("bad CPU type in executable")
 rosetta() { arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license; }
 
+# Match the game's saved resolution and vsync to the main display on every launch
+# (the game keeps its settings as JSON in the registry). Opt out: GK2_AUTO_RES=0
+fit_screen() {
+  local key='HKCU\Software\Lazy Bear Games\Graveyard Keeper 2' val=settings_h1277500064
+  local w h hz div old new
+  read -r w h hz < <(osascript -l JavaScript -e 'ObjC.import("AppKit")
+    const s = $.NSScreen.screens.objectAtIndex(0)
+    ;[s.frame.size.width, s.frame.size.height, s.maximumFramesPerSecond].join(" ")') || return 1
+  [[ "$w $h $hz" == <1->\ <1->\ <1-> ]] || return 1
+  div=$(( (hz + 30) / 60 )); (( div < 1 )) && div=1   # aim for ~60 fps
+  old=$("$WINE" reg query "$key" /v $val 2>/dev/null | tr -d '\r' | awk '$2 == "REG_BINARY" { print $3 }')
+  [[ -n "$old" ]] || return 0   # first run: the game has no settings yet
+  new=$(xxd -r -p <<< "$old" | tr -d '\0' | LC_ALL=C sed -E \
+    -e "s/(\"resolutionConfig\":\{\"width\":)[0-9]+(,\"height\":)[0-9]+/\1$w\2$h/" \
+    -e "s/(\"vsyncFrameDivider\":)[0-9]+/\1$div/" | tr -d '\n' | xxd -p | tr -d '\n')00
+  [[ ${#new} -gt 100 ]] || return 1
+  [[ "${new:u}" == "${old:u}" ]] && return 0
+  "$WINE" reg add "$key" /v $val /t REG_BINARY /d "$new" /f >/dev/null 2>&1 || return 1
+  echo "Display: ${w}x${h} @ ${hz} Hz, vsync divider $div"
+}
+
 case "${1:-run}" in
   setup)
     rosetta
@@ -50,6 +71,7 @@ case "${1:-run}" in
     if [[ -f "$WINEPREFIX/drive_c/Program Files (x86)/Steam/steam.exe" ]] && ! pgrep -qf 'Steam\\steam.exe'; then
       "$WINE" "$STEAM" $STEAM_FLAGS -silent & sleep 15
     fi
+    [[ "${GK2_AUTO_RES:-1}" == 0 ]] || fit_screen || echo "Could not adjust the resolution, using the saved one" >&2
     cd "$GAME" && exec "$WINE" GraveyardKeeper2.exe
     ;;
   app)
