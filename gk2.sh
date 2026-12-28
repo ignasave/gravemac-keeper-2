@@ -1,7 +1,7 @@
 #!/bin/zsh
 # GraveMac Keeper 2: run the Windows build of Graveyard Keeper 2 on macOS
 # via Wine + Apple D3DMetal (Game Porting Toolkit). Bring your own Steam copy.
-# usage: gk2.sh setup | import | run | app | steam-setup | steam
+# usage: gk2.sh setup | import | run | app | steam-setup | steam-patch | steam
 set -euo pipefail
 
 APPID=4358690 DEPOT=4358691
@@ -9,9 +9,15 @@ HERE="${0:A:h}"
 export WINEPREFIX="${GK2_PREFIX:-$HOME/Games/gk2-prefix}"
 export WINEESYNC=1 WINEMSYNC=1 WINEDEBUG=-all
 WINE="/Applications/Game Porting Toolkit.app/Contents/Resources/wine/bin/wine64"
+GPTK_WINE="${WINE:h:h}"
+# Windows Steam crashes on GPTK's Wine 7.7; use the copy made by steam-patch if there is one
+PATCHED_WINE="$WINEPREFIX/wine-patched"
+[[ -x "$PATCHED_WINE/bin/wine64" ]] && WINE="$PATCHED_WINE/bin/wine64"
 GAME="$WINEPREFIX/drive_c/GK2"
 DEPOT_DIR="$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_$APPID/depot_$DEPOT"
 STEAM='C:\Program Files (x86)\Steam\steam.exe'
+# occlusion detection misfires under Wine and leaves the Steam window frozen
+STEAM_FLAGS=(-cef-disable-gpu-compositing -cef-disable-occlusion)
 APP="$HOME/Applications/Graveyard Keeper 2.app"
 
 # Wine is x86_64; macOS updates can remove Rosetta ("bad CPU type in executable")
@@ -42,7 +48,7 @@ case "${1:-run}" in
     rosetta
     # optional Windows Steam (cloud saves/achievements); game runs without it
     if [[ -f "$WINEPREFIX/drive_c/Program Files (x86)/Steam/steam.exe" ]] && ! pgrep -qf 'Steam\\steam.exe'; then
-      "$WINE" "$STEAM" -cef-disable-gpu-compositing -silent & sleep 15
+      "$WINE" "$STEAM" $STEAM_FLAGS -silent & sleep 15
     fi
     cd "$GAME" && exec "$WINE" GraveyardKeeper2.exe
     ;;
@@ -70,6 +76,24 @@ EOF
       https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe
     "$WINE" 'C:\SteamSetup.exe' /S
     ;;
-  steam) exec "$WINE" "$STEAM" -cef-disable-gpu-compositing ;;
-  *) echo "usage: $0 setup|import|run|app|steam-setup|steam" >&2; exit 1 ;;
+  steam-patch)
+    # patched copy of GPTK's Wine inside the prefix; the one in /Applications is not touched
+    [[ -d "$HERE/patches" ]] || { echo "Run this from the cloned repo" >&2; exit 1; }
+    if pgrep -qf "$PATCHED_WINE/bin/"; then echo "Quit the game and Windows Steam first" >&2; exit 1; fi
+    TMP="$PATCHED_WINE.tmp"
+    rm -rf "$TMP"
+    mkdir -p "$WINEPREFIX"
+    cp -cR "$GPTK_WINE" "$TMP" 2>/dev/null || { rm -rf "$TMP"; cp -R "$GPTK_WINE" "$TMP"; }
+    python3 "$HERE/patches/patch-wine.py" "$TMP"
+    UNIX="$TMP/lib/wine/x86_64-unix"
+    clang -arch x86_64 -O2 -dynamiclib -install_name @loader_path/nsishim.dylib -Wl,-reexport-lSystem \
+      -o "$UNIX/nsishim.dylib" "$HERE/patches/nsishim.c"
+    install_name_tool -change /usr/lib/libSystem.B.dylib @loader_path/nsishim.dylib "$UNIX/nsiproxy.so" 2>/dev/null
+    codesign -f -s - "$UNIX/nsishim.dylib" "$UNIX/nsiproxy.so" 2>/dev/null
+    rm -rf "$PATCHED_WINE"
+    mv "$TMP" "$PATCHED_WINE"
+    echo "Patched Wine ready. Next: $0 steam"
+    ;;
+  steam) exec "$WINE" "$STEAM" $STEAM_FLAGS ;;
+  *) echo "usage: $0 setup|import|run|app|steam-setup|steam-patch|steam" >&2; exit 1 ;;
 esac
