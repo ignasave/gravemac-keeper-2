@@ -73,16 +73,29 @@ then copy `steamapps/workshop/content/4358690/<id>` from your Mac Steam folder i
 These come from Steam itself, not from files. Out of the box the game can't reach Steam,
 so `Player.log` (next to `Mods/`) shows `SteamAPI_Init() failed` and `[Preorder]: False`.
 
-To try fixing that, run a Windows Steam inside the prefix:
+The Wine in GPTK (7.7) can't run the current Windows Steam: it crashes before the login window.
+`steam-patch` makes a patched copy of that Wine inside the prefix (the one in `/Applications` is not touched):
 
 ```sh
 ./gk2.sh steam-setup   # one time, installs Windows Steam in the prefix
+./gk2.sh steam-patch   # one time, needs Xcode Command Line Tools and python3
 ./gk2.sh steam         # log in once; it remembers you
 ```
 
-After that, the app starts this Steam in the background before the game. If it works,
-`[Preorder]` should flip to `True` and Workshop/cloud/achievements come with it.
-**Unconfirmed:** the Windows Steam window may render black under Wine. Reports welcome.
+After that, the app uses the patched copy and starts this Steam in the background before the game.
+Without `steam-patch` the app keeps using GPTK's Wine. To undo it, delete `~/Games/gk2-prefix/wine-patched`.
+Run `steam-patch` again after updating Game Porting Toolkit.
+
+> **Back up your saves first** (the `LocalLow/.../Graveyard Keeper 2/` folder above). The first sync can
+> replace a newer local save with an older cloud one.
+
+- The app doesn't launch the game through Steam, so cloud saves sync when you **quit** the game, not when
+  you open it. First time: open the game, quit, wait a few seconds and open it again.
+- Steam may show a "Steam Service Error" window. Cancel it.
+- **Confirmed:** login, the game connecting to Steam, cloud saves downloading and uploading.
+- **Unconfirmed:** achievements, Workshop and the pre-order bonus.
+
+What gets patched is documented in [`patches/`](patches).
 
 ## Commands
 
@@ -92,9 +105,12 @@ After that, the app starts this Steam in the background before the game. If it w
 | `import` | Moves the Steam console download into the prefix |
 | `run` | Launches the game (what the app does) |
 | `app` | Rebuilds `~/Applications/Graveyard Keeper 2.app` |
-| `steam-setup` / `steam` | Optional Windows Steam in the prefix |
+| `steam-setup` / `steam-patch` / `steam` | Optional Windows Steam in the prefix |
 
 Use a different prefix with `GK2_PREFIX=/path ./gk2.sh …`.
+
+`run` sets the game's resolution and vsync to match your main display on every launch.
+Use `GK2_AUTO_RES=0 ./gk2.sh run` to keep the ones you chose in the game.
 
 ## Troubleshooting
 
@@ -107,7 +123,7 @@ Use a different prefix with `GK2_PREFIX=/path ./gk2.sh …`.
 ## Known issues / untested
 
 - Intel Macs: untested (GPTK targets Apple Silicon)
-- Windows Steam window may render black under Wine
+- Windows Steam needs `steam-patch`; tested on one Mac (M5, macOS 27)
 - Controllers: PS5 DualSense over USB works (community report); Bluetooth and others untested
 - Pre-order bonus / Steam features need the experimental Windows Steam setup above
 
